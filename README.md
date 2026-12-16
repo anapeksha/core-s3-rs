@@ -183,12 +183,6 @@ Ensure the Xtensa GCC `bin` directory installed by espup is on `PATH`; the OpenT
 
 Consumer applications own Wi-Fi/IP, Matter/OpenThread/Zigbee runtimes, datasets, commissioning, credentials, persistence, high-throughput audio policy, and camera image processing. Default library paths do not allocate. Opt-in RTOS/radio dependencies may allocate only after explicit caller-static internal heap registration; the BSP does not persist frames or start hidden background tasks.
 
-## Hardware status
-
-Before this HAL migration, shared LCD/TF-card coexistence and the GC0308 camera preview were validated on real CoreS3 hardware. These observations do not establish HAL 1.3 hardware validation. The Gateway H2 v0.4 UART baseline (TX GPIO17, RX GPIO10, EN GPIO7, BOOT GPIO18, 460800 baud, all S1 switches OFF) has passed S3-hosted flashing, verification, UART exchange, Spinel startup, and RCP capability discovery. Dataset attachment and Matter-over-Thread remain application-level validation work. Gateway H2 SPI remains unsupported pending authoritative routes, SPI-capable H2 firmware/protocol, BSP integration, and real hardware validation.
-
-The v0.6.0 HAL migration has **not** been flashed or hardware-validated. The RTOS/radio and board hardware gates in [`docs/hardware.md`](docs/hardware.md#validation-checklist) remain pending and must be rerun against this dependency family. Successful host tests and firmware links do not prove dual-core, Wi-Fi/BLE coexistence, H2 composition, reset/cold-boot, load, or soak behavior. Release/merge approval remains with the maintainer.
-
 ## License
 
 Licensed under the repository's license terms.
