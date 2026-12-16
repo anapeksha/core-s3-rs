@@ -286,7 +286,7 @@ where
     T: AudioSource,
 {
     let mut emitted = false;
-    for frame in buffer.chunks_exact_mut(4) {
+    for frame in buffer.as_chunks_mut::<4>().0 {
         let sample = source.next_sample().unwrap_or(0);
         emitted |= sample != 0;
         let bytes = sample.to_le_bytes();

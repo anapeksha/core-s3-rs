@@ -65,15 +65,17 @@ Consumer applications own:
 - Keep exactly one BSP-owned `esp-rtos` startup and one primary Embassy executor/time driver on CPU0. The optional CPU1 path is one synchronous worker with permanently owned caller-static bootstrap stack, not another executor.
 - Do not add per-task stack, priority, arbitrary affinity, stack high-water, second-executor, or second-time-driver APIs.
 - Keep `InternalHeapStorage` safe: private aligned caller-static backing, one-time internal-RAM registration, no escaped references/pointers, no reuse after failure, and one narrowly audited allocator-registration unsafe boundary.
-- Preserve initialization order: HAL; internal heap when needed; `CoreS3Runtime::start`; optional CPU1 worker; board/H2/radio initialization with interrupts enabled; `CoreS3Runtime::run` last.
+- Preserve initialization order: HAL; internal heap when needed; `CoreS3Runtime::start_with_timer`; optional CPU1 worker; board/H2/radio initialization with interrupts enabled; `CoreS3Runtime::run` last.
 - `radio-coexistence` owns controller/peripheral initialization only. Applications own credentials, start/connect/reconnect behavior, IP networking, sockets, BLE host/protocol runtimes, and host pool sizing.
 - Preserve unique `WIFI`/`BT` token ownership and upstream RAII behavior. Do not clone/steal tokens, invent retry guarantees, log secrets/payloads, or claim coexistence without real simultaneous-traffic validation.
-- Keep the v0.5.6 dependency family together: `esp-hal 1.2.2`, `esp-rtos 0.4.0`, `esp-radio 1.0.0-beta.1`, `esp-radio-rtos-driver 0.4.2`, `esp-alloc 0.11.0`, `esp-rom-sys 0.1.5`, `embassy-time-queue-utils 0.3.2`, `embassy-executor 0.10`, `embassy-time 0.5.1`, `embedded-io-async 0.7`, and `static_cell 2.1.1`.
-- Default host MSRV remains workspace Rust 1.88 (tested stable 1.98); ESP dependencies require Rust 1.95 or newer and are tested with `esp` 1.97 nightly.
-- `esp-radio 1.0.0-beta.1` is the latest published staged baseline. The requested `https://docs.rs/esp-radio/1.0.0-beta.2/esp_radio/` URL is currently unpublished/404; never claim beta.2 availability or validation.
+- Keep the v0.6.0 dependency family together: `esp-hal 1.3.0`, `esp-rtos 0.5.0`, `esp-radio 1.0.0-rc.0`, `esp-radio-rtos-driver 0.5.0`, `esp-alloc 0.12.0`, `esp-rom-sys 0.1.6`, `embassy-time-queue-utils 0.3.2`, `embassy-executor 0.10`, `embassy-time 0.5.1`, `embedded-io-async 0.7`, and `static_cell 2.1.1`.
+- Workspace MSRV is Rust 1.100; host tests use stable 1.100.1 and firmware links use `esp` 1.100.0 nightly (Xtensa release 1.100.0.0).
+- Use published `esp-radio 1.0.0-rc.0`, `xtensa-lx-rt 0.24.0`, and `esp-bootloader-esp-idf 0.7.0` (owns linker scripts). Never patch dependency caches or suppress startup linker failures.
 - Do not add an `rtos-task` alias; it was never published.
 - Keep example configuration application-owned through `option_env!`: `RADIO_WIFI_SSID`, `RADIO_WIFI_PASSWORD` (explicit empty means open AP), `RADIO_ECHO_IPV4`, `RADIO_ECHO_PORT`, and combined-harness `RADIO_BLE_SCAN=1`. Values are embedded in artifacts even when withheld from logs.
 - The combined harness only performs non-destructive SD reads; write/readback/restore is NOT RUN. Scans do not prove GATT/L2CAP exchanges, Spinel discovery does not prove Thread traffic, and bounded iteration counts do not enforce deadlines around blocking LCD/SD I/O. Never turn partial observations into aggregate PASS claims.
+
+Use the token-free `start_with_timer` / `start_worker_with_stack` entry points on HAL 1.3. Retain the older interrupt-taking BSP wrappers for compatibility, but never steal the now-internal scheduler interrupts. Full release links of all workspace examples are required; see `docs/v0.6.0-migration-validation.md`.
 
 ## CoreS3 Gateway H2 notes
 
@@ -111,8 +113,8 @@ Preferred checks:
 ```sh
 rustup run stable cargo fmt --all -- --check
 rustup run stable cargo test -p core-s3 --all-features --target aarch64-apple-darwin
-rustup run esp cargo check --workspace --all-features --target xtensa-esp32s3-none-elf
-rustup run esp cargo clippy --workspace --all-features --target xtensa-esp32s3-none-elf -- -D warnings
+rustup run esp cargo check --locked --workspace --all-features --release --target xtensa-esp32s3-none-elf
+rustup run esp cargo clippy --locked --workspace --all-features --release --target xtensa-esp32s3-none-elf -- -D warnings
 ```
 
 Hardware examples should be flashed and visually validated on CoreS3 when changing board bring-up. Shared TF-card acquisition changes require `examples/sd_block_probe` validation with the card already inserted across flash, cold boot, repeated reset, remove/reinsert/reset, and LCD-after-SD display bring-up. Cooperative LCD/TF-card SPI changes also require `examples/display_sd_coexist` validation with alternating LCD updates and raw SD read/write/readback while the display remains initialized.

@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 0.6.0
+
+- Migrated the entire workspace to published `esp-hal 1.3.0`, upstream `xtensa-lx-rt 0.24.0`, `esp-rtos 0.5.0`, `esp-radio 1.0.0-rc.0`, `esp-radio-rtos-driver 0.5.0`, `esp-alloc 0.12.0`, and `esp-rom-sys 0.1.6` without local patches.
+- Updated example boot support to `esp-bootloader-esp-idf 0.7.0`, which now owns the linker scripts/memory layout, plus `esp-backtrace 0.21.0` and `esp-println 0.19.0`.
+- Raised workspace MSRV to Rust 1.100 and CI Xtensa toolchain to 1.100.0.0; CI now performs full release links of every firmware example, not only checks.
+- Added `CoreS3Runtime::start_with_timer` and `start_worker_with_stack` for upstream-managed scheduler interrupts. Retained the existing interrupt-taking methods as forwarding wrappers; HAL 1.3 callers must switch to the token-free methods because `Peripherals` no longer exposes the reserved interrupt tokens. No peripheral stealing is introduced.
+- Updated RTOS/radio/OpenThread examples and Rust 1.100 lint compatibility without changing board pin ownership or application policy.
+- Recorded host tests and real Xtensa release link evidence in `docs/v0.6.0-migration-validation.md`. This is not hardware validation: reset/cold boot, camera, LCD/SD, dual-core, Wi-Fi/BLE/H2 traffic, load, and soak gates remain pending maintainer sign-off. No publication, tag, PR, or release is performed by this migration.
+
+## [0.5.6] - prior RTOS/radio baseline
+
+The following notes describe the pre-migration baseline and its pending hardware gates, not the v0.6.0 dependency contract.
+
 - Staged opt-in `rtos` support with one BSP-owned `esp-rtos` startup, one primary Embassy executor, safe caller-static internal heap registration, and an optional synchronous CPU1 worker with a static bootstrap stack.
 - Staged opt-in `radio-coexistence` ownership of unique Wi-Fi/BLE tokens, station/AP interface modes, controller initialization, and upstream coexistence while leaving credentials, IP, BLE host, and connection policy to applications.
 - Added dual-core, radio, and radio-plus-Gateway-H2 validation examples, including SD-before-LCD composition and secret-safe build-time configuration.
