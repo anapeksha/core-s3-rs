@@ -80,19 +80,10 @@ fn main() -> ! {
     draw_counters(&mut parts.display, 0, 0);
 
     let timers = TimerGroup::new(peripherals.TIMG0);
-    let runtime = CoreS3Runtime::start(
-        RuntimeConfig::default(),
-        timers.timer0,
-        peripherals.FROM_CPU_INTR0,
-    )
-    .expect("start CoreS3 runtime");
+    let runtime = CoreS3Runtime::start_with_timer(RuntimeConfig::default(), timers.timer0)
+        .expect("start CoreS3 runtime");
     runtime
-        .start_worker(
-            peripherals.CPU_CTRL,
-            peripherals.FROM_CPU_INTR1,
-            &WORKER_STACK,
-            app_core_task,
-        )
+        .start_worker_with_stack(peripherals.CPU_CTRL, &WORKER_STACK, app_core_task)
         .expect("start CPU1 worker");
     match runtime.run(&EXECUTOR, move |spawner| {
         spawner.spawn(primary_task(parts.display).expect("spawn primary task"));

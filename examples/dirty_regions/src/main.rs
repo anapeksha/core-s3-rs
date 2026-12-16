@@ -161,7 +161,7 @@ fn main() -> ! {
 
 fn fill_rgb565_be_pattern(bytes: &mut [u8]) {
     let width = COLOR_PATTERN_SIZE as usize;
-    for (index, pixel) in bytes.chunks_exact_mut(2).enumerate() {
+    for (index, pixel) in bytes.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         let x = index % width;
         let y = index / width;
         let raw = match (x >= width / 2, y >= width / 2) {

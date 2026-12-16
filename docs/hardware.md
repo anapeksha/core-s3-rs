@@ -17,7 +17,7 @@ Source documents supplied during BSP creation:
 
 ## CPU cores
 
-ESP32-S3 is a dual-core Xtensa LX7 MCU. With feature `rtos`, `CoreS3Runtime::start(...)` owns the single `esp-rtos` startup and `CoreS3Runtime::run(...)` owns the single primary Embassy executor/time driver on CPU0. `start_worker(...)` may start one synchronous CPU1 worker using a permanently owned caller-static `Cpu1WorkerStack`; it is not a second executor. The BSP intentionally exposes no per-task stacks, priorities, arbitrary affinity, stack high-water API, second executor, or second time driver. Use `examples/dual_core` as the reference sequence.
+ESP32-S3 is a dual-core Xtensa LX7 MCU. With feature `rtos`, `CoreS3Runtime::start_with_timer(...)` owns the single `esp-rtos` startup and `CoreS3Runtime::run(...)` owns the single primary Embassy executor/time driver on CPU0. `start_worker_with_stack(...)` may start one synchronous CPU1 worker using a permanently owned caller-static `Cpu1WorkerStack`; it is not a second executor. The BSP intentionally exposes no per-task stacks, priorities, arbitrary affinity, stack high-water API, second executor, or second time driver. Use `examples/dual_core` as the reference sequence.
 
 ## Shared LCD / TF-card SPI wiring
 
@@ -77,15 +77,15 @@ M5Unified's CoreS3 battery percentage path reads AXP2101 register `0xA4` directl
 
 ## RTOS and radio controllers
 
-The staged v0.5.6 `rtos` path requires this order: initialize ESP-HAL; initialize caller-static `InternalHeapStorage` if upstream components allocate; call `CoreS3Runtime::start(...)`; optionally start the CPU1 worker; initialize board, H2, and radio resources with interrupts enabled; call `CoreS3Runtime::run(...)` last. `InternalHeapStorage` privately retains aligned internal-RAM backing, permits one registration, never returns a backing reference/pointer, and cannot be reused after a failed claim. The wrapper's sole unsafe boundary is the documented `esp-alloc` region registration. `snapshot()` reports total/current/free values; peak and allocation counters are unavailable in this dependency configuration.
+The v0.6.0 `rtos` path requires this order: initialize ESP-HAL; initialize caller-static `InternalHeapStorage` if upstream components allocate; call `CoreS3Runtime::start_with_timer(...)`; optionally start the CPU1 worker; initialize board, H2, and radio resources with interrupts enabled; call `CoreS3Runtime::run(...)` last. `InternalHeapStorage` privately retains aligned internal-RAM backing, permits one registration, never returns a backing reference/pointer, and cannot be reused after a failed claim. The wrapper's sole unsafe boundary is the documented `esp-alloc` region registration. `snapshot()` reports total/current/free values; peak and allocation counters are unavailable in this dependency configuration.
 
 Feature `radio-coexistence` consumes unique ESP-HAL `WIFI` and `BT` tokens. `WifiInterfaceMode` requests station, access point, or both; `CoreS3RadioParts` returns only those interfaces plus the Wi-Fi controller and BLE connector. Upstream coexistence is enabled, but the BSP does not start/connect/reconnect Wi-Fi, provide credentials, create an IP stack or sockets, start a BLE host/protocol runtime, or size host pools. Applications own those policies and must not log credentials, endpoint addresses, advertisements, received payloads, or other secrets.
 
-The compatible dependency family is `esp-hal 1.2.2`, `esp-rtos 0.4.0`, `esp-radio 1.0.0-beta.1`, `esp-radio-rtos-driver 0.4.2`, `esp-alloc 0.11.0`, `esp-rom-sys 0.1.5`, `embassy-time-queue-utils 0.3.2`, `embassy-executor 0.10`, `embassy-time 0.5.1`, `embedded-io-async 0.7`, and `static_cell 2.1.1`. The default host MSRV remains workspace Rust 1.88 and is tested with stable 1.98. The ESP family requires Rust 1.95 or newer and is tested with the `esp` 1.97 nightly toolchain. There is no `rtos-task` feature alias because it was never published.
+The compatible dependency family is `esp-hal 1.3.0`, `esp-rtos 0.5.0`, `esp-radio 1.0.0-rc.0`, `esp-radio-rtos-driver 0.5.0`, `esp-alloc 0.12.0`, `esp-rom-sys 0.1.6`, `embassy-time-queue-utils 0.3.2`, `embassy-executor 0.10`, `embassy-time 0.5.1`, `embedded-io-async 0.7`, and `static_cell 2.1.1`. Workspace MSRV is Rust 1.100; host tests use stable 1.100.1 and firmware links use esp 1.100.0 nightly. There is no `rtos-task` feature alias because it was never published.
 
 `examples/radio_coexistence` uses build-time `option_env!` values `RADIO_WIFI_SSID`, `RADIO_WIFI_PASSWORD`, `RADIO_ECHO_IPV4`, and `RADIO_ECHO_PORT`. `examples/radio_h2_coexistence` additionally accepts `RADIO_BLE_SCAN=1`; it initializes the internal heap/runtime, probes SD before LCD, starts the independent H2 UART pump/Spinel discovery, and exercises Wi-Fi/BLE work on the one primary executor. An empty password explicitly selects an open AP. Missing optional values skip their tests. Values are withheld from logs but embedded in the firmware binary, so artifacts are sensitive.
 
-`esp-radio 1.0.0-beta.1` is the latest published staged baseline. The requested `https://docs.rs/esp-radio/1.0.0-beta.2/esp_radio/` URL is currently unpublished/404; beta.2 is not an available or tested dependency.
+Firmware examples require `esp-bootloader-esp-idf 0.7.0` for the boot memory layout and linker scripts with `xtensa-lx-rt 0.24.0`. The HAL 1.3 migration is compile/link validated only; prior hardware observations below are historical, not proof for this dependency family. See `v0.6.0-migration-validation.md`.
 
 The combined harness runs three radio iterations and thirty LCD updates with non-destructive sector-zero reads; SD write/readback/restore is explicitly **NOT RUN**. Scanning does not validate real BLE GATT/L2CAP exchanges. Spinel discovery does not validate Thread traffic. Blocking LCD/SD operations can delay H2 pump servicing and async deadlines; finite iterations are not hard wall-clock bounds. Separate application-owned instrumentation and external peers are needed for load, recovery, and soak gates.
 
@@ -99,7 +99,7 @@ Module Gateway H2 v0.4 UART-only operation requires all eight S1 switches OFF; S
 
 ## Validation checklist
 
-The staged v0.5.6 RTOS/radio work has not been run or validated on hardware. Do not infer coexistence, dual-core stability, reset recovery, load, or soak results, and do not publish, merge, or tag v0.5.6 until [`v0.5.6-hardware-validation.md`](v0.5.6-hardware-validation.md) is completed with passing evidence.
+The v0.6.0 HAL migration has not been flashed or validated on hardware. Do not infer coexistence, dual-core stability, reset recovery, load, or soak results from compile/link success. Record passing evidence and obtain maintainer release/merge sign-off separately. The v0.5.6 baseline referenced a hardware-validation record that is absent from this checkout; no missing evidence is assumed to have passed.
 
 - Confirm LCD controller init sequence and color order on hardware.
 - Confirm backlight/reset control path through AXP2101/AW9523B.

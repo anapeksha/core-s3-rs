@@ -29,7 +29,7 @@ See [`docs/hardware.md`](docs/hardware.md) and the [`examples`](examples) direct
 | `sdmmc`             | Conversion to `embedded_sdmmc::SdCard`                                                         |
 | `defmt`             | Optional formatting implementations                                                            |
 
-Default builds remain HAL-independent and `no_std`. The v0.5.6 implementation is staged and unreleased; use the local checkout for validation, not an assumed published v0.5.6 crate. Enable runtime/radio support explicitly in a downstream checkout:
+Default builds remain HAL-independent and `no_std`. This checkout prepares v0.6.0 for ESP-HAL 1.3; use the local checkout until the release is published. Enable runtime/radio support explicitly in a downstream checkout:
 
 ```toml
 [dependencies]
@@ -86,7 +86,7 @@ Capture uses caller-provided ESP-HAL DMA buffers. GPIO2 is camera XCLK and confl
 
 ## RTOS and radio coexistence
 
-The `rtos` feature provides one primary `esp-rtos` Embassy executor on CPU0. Initialize the HAL, register caller-static internal heap storage when allocations are needed, call `CoreS3Runtime::start(...)`, optionally call `start_worker(...)`, initialize peripherals/radios, then consume the runtime with `run(...)`:
+The `rtos` feature provides one primary `esp-rtos` Embassy executor on CPU0. Initialize the HAL, register caller-static internal heap storage when allocations are needed, call `CoreS3Runtime::start_with_timer(...)`, optionally call `start_worker_with_stack(...)`, initialize peripherals/radios, then consume the runtime with `run(...)`:
 
 ```rust
 static HEAP: InternalHeapStorage<98304> = InternalHeapStorage::new();
@@ -95,12 +95,12 @@ static EXECUTOR: PrimaryExecutorStorage = PrimaryExecutorStorage::new();
 
 let p = esp_hal::init(esp_hal::Config::default());
 HEAP.initialize()?;
-let runtime = CoreS3Runtime::start(
+let runtime = CoreS3Runtime::start_with_timer(
     RuntimeConfig::default(),
     TimerGroup::new(p.TIMG0).timer0,
-    p.FROM_CPU_INTR0,
+
 )?;
-runtime.start_worker(p.CPU_CTRL, p.FROM_CPU_INTR1, &WORKER_STACK, worker)?; // optional
+runtime.start_worker_with_stack(p.CPU_CTRL, &WORKER_STACK, worker)?; // optional
 let radios = CoreS3::init_radio_coexistence(
     &runtime,
     CoreS3RadioPeripherals { wifi: p.WIFI, bt: p.BT },
@@ -148,31 +148,36 @@ H2 SPI is unsupported. M5Stack's product PinMap documents optional `SPI_MOSI`, `
 
 ## Building
 
-The default HAL-independent host API retains the workspace MSRV of Rust 1.88 and is tested with stable 1.98. The staged ESP runtime/radio dependency family requires Rust 1.95 or newer and is tested with the `esp` 1.97 nightly toolchain.
+The workspace MSRV is Rust 1.100, as required by ESP-HAL 1.3. Host tests use stable 1.100.1; firmware is linked with the `esp` 1.100.0 nightly toolchain (Xtensa release 1.100.0.0).
 
 | Dependency                 | Compatible version |
 | -------------------------- | ------------------ |
-| `esp-hal`                  | `1.2.2`            |
-| `esp-rtos`                 | `0.4.0`            |
-| `esp-radio`                | `1.0.0-beta.1`     |
-| `esp-radio-rtos-driver`    | `0.4.2`            |
+| `esp-hal`                  | `1.3.0`            |
+| `esp-rtos`                 | `0.5.0`            |
+| `esp-radio`                | `1.0.0-rc.0`     |
+| `esp-radio-rtos-driver`    | `0.5.0`            |
 | `embassy-executor`         | `0.10`             |
 | `embassy-time`             | `0.5.1`            |
 | `embedded-io-async`        | `0.7`              |
 | `static_cell`              | `2.1.1`            |
-| `esp-alloc`                | `0.11.0`           |
-| `esp-rom-sys`              | `0.1.5`            |
+| `esp-alloc`                | `0.12.0`           |
+| `esp-rom-sys`              | `0.1.6`            |
 | `embassy-time-queue-utils` | `0.3.2`            |
 
-`esp-radio 1.0.0-beta.1` is the latest published version for this staged implementation. The requested `https://docs.rs/esp-radio/1.0.0-beta.2/esp_radio/` URL is currently unpublished/404; beta.2 must not be claimed as available, used, or tested.
+Firmware examples also use `esp-bootloader-esp-idf 0.7.0` (now supplies `linkall.x` and the boot memory layout), `xtensa-lx-rt 0.24.0`, `esp-backtrace 0.21.0`, and `esp-println 0.19.0`, all from crates.io. No local dependency patches are needed.
+
+ESP-RTOS 0.5 manages scheduler interrupts internally. Use `start_with_timer` and `start_worker_with_stack` with HAL 1.3: `Peripherals` no longer exposes `FROM_CPU_INTR0/1`. The existing `start` and `start_worker` methods remain as forwarding compatibility wrappers, but new applications must not steal interrupt tokens to call them. Other safe BSP methods remain available; downstream HAL types and dependencies must migrate together.
 
 Treat this as one compatibility set; do not independently upgrade its ESP/Embassy members. Install the ESP Rust toolchain with [`espup`](https://github.com/esp-rs/espup), then run:
 
 ```sh
-cargo +stable test -p core-s3 --all-features
-cargo +esp check --workspace --all-features --release --target xtensa-esp32s3-none-elf
+cargo +stable test --locked -p core-s3 --all-features --target aarch64-apple-darwin # use your host triple
+cargo +esp check --locked --workspace --all-features --release --target xtensa-esp32s3-none-elf
+cargo +esp build --locked --workspace --all-features --release --target xtensa-esp32s3-none-elf
 cargo +esp run -p hello_world --release --target xtensa-esp32s3-none-elf
 ```
+
+Ensure the Xtensa GCC `bin` directory installed by espup is on `PATH`; the OpenThread examples build C/C++ code. When this clone is nested in another Cargo project, parent `.cargo/config.toml` settings are inherited. Set `RUSTFLAGS='-C link-arg=-Tlinkall.x'` to replace inherited linker flags without changing the parent. See [`docs/v0.6.0-migration-validation.md`](docs/v0.6.0-migration-validation.md) for exact local commands, link evidence, and warnings.
 
 ## Scope
 
@@ -180,9 +185,9 @@ Consumer applications own Wi-Fi/IP, Matter/OpenThread/Zigbee runtimes, datasets,
 
 ## Hardware status
 
-Shared LCD/TF-card coexistence and the GC0308 camera preview have been validated on real CoreS3 hardware. The Gateway H2 v0.4 UART baseline (TX GPIO17, RX GPIO10, EN GPIO7, BOOT GPIO18, 460800 baud, all S1 switches OFF) has passed S3-hosted flashing, verification, UART exchange, Spinel startup, and RCP capability discovery. Dataset attachment and Matter-over-Thread remain application-level validation work. Gateway H2 SPI remains unsupported pending authoritative routes, SPI-capable H2 firmware/protocol, BSP integration, and real hardware validation.
+Before this HAL migration, shared LCD/TF-card coexistence and the GC0308 camera preview were validated on real CoreS3 hardware. These observations do not establish HAL 1.3 hardware validation. The Gateway H2 v0.4 UART baseline (TX GPIO17, RX GPIO10, EN GPIO7, BOOT GPIO18, 460800 baud, all S1 switches OFF) has passed S3-hosted flashing, verification, UART exchange, Spinel startup, and RCP capability discovery. Dataset attachment and Matter-over-Thread remain application-level validation work. Gateway H2 SPI remains unsupported pending authoritative routes, SPI-capable H2 firmware/protocol, BSP integration, and real hardware validation.
 
-The staged v0.5.6 `rtos` and `radio-coexistence` work has **not** completed hardware validation. No dual-core, Wi-Fi/BLE, H2 composition, reset/cold-boot, load, or soak claim is made for it. All v0.5.6 hardware gates are pending. Do not publish, merge, or tag v0.5.6 until [`docs/v0.5.6-hardware-validation.md`](docs/v0.5.6-hardware-validation.md) is completed with passing evidence.
+The v0.6.0 HAL migration has **not** been flashed or hardware-validated. The RTOS/radio and board hardware gates in [`docs/hardware.md`](docs/hardware.md#validation-checklist) remain pending and must be rerun against this dependency family. Successful host tests and firmware links do not prove dual-core, Wi-Fi/BLE coexistence, H2 composition, reset/cold-boot, load, or soak behavior. Release/merge approval remains with the maintainer.
 
 ## License
 

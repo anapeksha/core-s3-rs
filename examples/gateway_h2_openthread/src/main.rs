@@ -79,12 +79,8 @@ async fn discover_rcp_capabilities(
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default());
     let timers = TimerGroup::new(peripherals.TIMG0);
-    let runtime = CoreS3Runtime::start(
-        RuntimeConfig::default(),
-        timers.timer0,
-        peripherals.FROM_CPU_INTR0,
-    )
-    .expect("start CoreS3 runtime");
+    let runtime = CoreS3Runtime::start_with_timer(RuntimeConfig::default(), timers.timer0)
+        .expect("start CoreS3 runtime");
     let parts = CoreS3::init_gateway_h2_openthread(
         CoreS3GatewayH2Resources {
             uart1: peripherals.UART1,

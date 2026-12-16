@@ -373,10 +373,20 @@ mod target {
         /// Validate and claim before calling `esp_rtos::start` on CPU0.
         /// Configure the upstream allocator beforehand when required. Direct
         /// upstream startup cannot be detected. Panic leaves the claim consumed.
+        /// The interrupt token is retained for source compatibility; esp-rtos 0.5
+        /// manages its scheduler interrupts internally.
         pub fn start(
             config: RuntimeConfig,
             timer: impl esp_rtos::TimerSource,
-            interrupt: FROM_CPU_INTR0<'static>,
+            _interrupt: FROM_CPU_INTR0<'static>,
+        ) -> Result<Self, RuntimeError> {
+            Self::start_with_timer(config, timer)
+        }
+
+        /// Start CPU0 with esp-rtos-managed interrupts (HAL 1.3 and newer).
+        pub fn start_with_timer(
+            config: RuntimeConfig,
+            timer: impl esp_rtos::TimerSource,
         ) -> Result<Self, RuntimeError> {
             config.validate().map_err(RuntimeError::InvalidConfig)?;
             if esp_hal::system::Cpu::current() != esp_hal::system::Cpu::ProCpu {
@@ -385,7 +395,7 @@ mod target {
             if !STARTED.take() {
                 return Err(RuntimeError::AlreadyStarted);
             }
-            esp_rtos::start(timer, interrupt);
+            esp_rtos::start(timer);
             Ok(Self { config })
         }
 
@@ -413,10 +423,23 @@ mod target {
         /// wrapper entered, not that application initialization has completed.
         /// Errors after claiming do not release ownership or permit retries.
         /// Upstream can panic internally; see module-level timeout limitations.
+        /// The interrupt token is retained for source compatibility with 0.5.x;
+        /// esp-rtos 0.5 manages its scheduler interrupts internally.
         pub fn start_worker<const N: usize>(
             &self,
             cpu: CPU_CTRL<'static>,
-            interrupt: FROM_CPU_INTR1<'static>,
+            _interrupt: FROM_CPU_INTR1<'static>,
+            storage: &'static Cpu1WorkerStack<N>,
+            worker: impl FnOnce() + Send + 'static,
+        ) -> Result<(), RuntimeError> {
+            self.start_worker_with_stack(cpu, storage, worker)
+        }
+
+        /// Start CPU1 with esp-rtos-managed interrupts (HAL 1.3 and newer).
+        /// Readiness, stack ownership, and timeout semantics match `start_worker`.
+        pub fn start_worker_with_stack<const N: usize>(
+            &self,
+            cpu: CPU_CTRL<'static>,
             storage: &'static Cpu1WorkerStack<N>,
             worker: impl FnOnce() + Send + 'static,
         ) -> Result<(), RuntimeError> {
@@ -435,7 +458,7 @@ mod target {
                 .try_init_with(esp_hal::system::Stack::new)
                 .ok_or(RuntimeError::WorkerStackStorageOccupied)?;
             let start = esp_hal::time::Instant::now();
-            esp_rtos::start_second_core(cpu, interrupt, stack, move || {
+            esp_rtos::start_second_core(cpu, stack, move || {
                 storage.ready.store(true, Ordering::Release);
                 worker();
             });

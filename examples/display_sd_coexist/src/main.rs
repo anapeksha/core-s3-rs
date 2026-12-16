@@ -242,7 +242,7 @@ fn draw_batched_indicator(
     } else {
         Rgb565::WHITE.into_storage()
     };
-    for (index, pixel) in bytes.chunks_exact_mut(2).enumerate() {
+    for (index, pixel) in bytes.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         let x = index % 16;
         let y = index / 16;
         let raw = if x == y || x + y == 15 {

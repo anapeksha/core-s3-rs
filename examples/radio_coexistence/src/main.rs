@@ -48,12 +48,9 @@ fn main() -> ! {
     let p = esp_hal::init(esp_hal::Config::default());
     HEAP.initialize().expect("internal heap initialization");
     snapshot("initialized");
-    let runtime = CoreS3Runtime::start(
-        RuntimeConfig::default(),
-        TimerGroup::new(p.TIMG0).timer0,
-        p.FROM_CPU_INTR0,
-    )
-    .expect("runtime startup");
+    let runtime =
+        CoreS3Runtime::start_with_timer(RuntimeConfig::default(), TimerGroup::new(p.TIMG0).timer0)
+            .expect("runtime startup");
     let parts = if SSID.is_some_and(|s| !s.is_empty()) && PASSWORD.is_some() {
         CoreS3::init_radio_coexistence(
             &runtime,
@@ -84,7 +81,7 @@ impl EventHandler for Reports {
     fn on_adv_reports(&self, reports: LeAdvReportsIter<'_>) {
         for report in reports {
             if report.is_ok() {
-                let _ = REPORTS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                let _ = REPORTS.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
                     Some(n.saturating_add(1))
                 });
             }

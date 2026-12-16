@@ -21,15 +21,22 @@ jobs:
       - name: Install ESP Rust toolchain
         uses: esp-rs/xtensa-toolchain@v1.6
         with:
-          version: "1.97.0.0"
+          version: "1.100.0.0"
           default: true
           buildtargets: esp32s3
           ldproxy: false
       - name: Format
         run: cargo +stable fmt --all -- --check
       - name: Check BSP on host for tests/docs
-        run: cargo +stable test -p core-s3 --target x86_64-unknown-linux-gnu
+        run: cargo +stable test --locked -p core-s3 --all-features --target x86_64-unknown-linux-gnu
       - name: Check workspace firmware
-        run: cargo +esp check --workspace --all-features --target xtensa-esp32s3-none-elf
+        run: cargo +esp check --locked --workspace --all-features --release --target xtensa-esp32s3-none-elf
       - name: Clippy
-        run: cargo +esp clippy --workspace --all-features --target xtensa-esp32s3-none-elf -- -D warnings
+        run: cargo +esp clippy --locked --workspace --all-features --release --target xtensa-esp32s3-none-elf -- -D warnings
+      - name: Link all firmware examples
+        run: cargo +esp build --locked --workspace --all-features --release --target xtensa-esp32s3-none-elf
+      - name: Link examples without workspace feature unification
+        run: |
+          for manifest in examples/*/Cargo.toml; do
+            cargo +esp build --locked --manifest-path "$manifest" --release --target xtensa-esp32s3-none-elf
+          done

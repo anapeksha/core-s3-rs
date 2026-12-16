@@ -51,7 +51,7 @@ pub enum WifiInterfaceMode {
     AccessPointStation,
 }
 
-/// Exact `esp-radio` 1.0.0-beta.1 controller configurations plus interface selection.
+/// Exact `esp-radio` 1.0.0-rc.0 controller configurations plus interface selection.
 #[derive(Default)]
 pub struct RadioCoexistenceConfig {
     /// Requested interfaces and initial mode; defaults to station only.
