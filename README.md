@@ -29,11 +29,11 @@ See [`docs/hardware.md`](docs/hardware.md) and the [`examples`](examples) direct
 | `sdmmc`             | Conversion to `embedded_sdmmc::SdCard`                                                         |
 | `defmt`             | Optional formatting implementations                                                            |
 
-Default builds remain HAL-independent and `no_std`. This checkout prepares v0.6.0 for ESP-HAL 1.3; use the local checkout until the release is published. Enable runtime/radio support explicitly in a downstream checkout:
+Default builds remain HAL-independent and `no_std`. Version **0.6.0 is published on crates.io** and supports ESP-HAL **1.3.0**. Enable runtime/radio support explicitly in downstream applications:
 
 ```toml
 [dependencies]
-core-s3 = { path = "../core-s3-rs/crates/core-s3", features = ["rtos", "radio-coexistence"] }
+core-s3 = { version = "0.6.0", features = ["rtos", "radio-coexistence"] }
 ```
 
 `radio-coexistence` already enables `rtos`; listing both makes ownership intent explicit. There is no `rtos-task` feature alias: it was never published.
@@ -42,7 +42,7 @@ core-s3 = { path = "../core-s3-rs/crates/core-s3", features = ["rtos", "radio-co
 
 ```toml
 [dependencies]
-core-s3 = { path = "../core-s3-rs/crates/core-s3", features = ["esp-hal"] }
+core-s3 = { version = "0.6.0", features = ["esp-hal"] }
 ```
 
 ```rust
@@ -98,7 +98,6 @@ HEAP.initialize()?;
 let runtime = CoreS3Runtime::start_with_timer(
     RuntimeConfig::default(),
     TimerGroup::new(p.TIMG0).timer0,
-
 )?;
 runtime.start_worker_with_stack(p.CPU_CTRL, &WORKER_STACK, worker)?; // optional
 let radios = CoreS3::init_radio_coexistence(
